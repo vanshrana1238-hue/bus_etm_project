@@ -249,6 +249,9 @@ class PersistentETMSystem:
     # ----- sync -----
     def sync_with_server(self, blocked_ids: List[str], server_epoch: int) -> int:
         """Simulated sync. Also renews certificates."""
+        last = self.etm.last_sync_ts
+        if last and server_epoch < last - DEFAULT_CONFIG.max_clock_skew_seconds:
+            raise ValidationSecurityError("Server time is older than the last sync.")
         previous = self.etm.certificate
         with self._transaction():
             blocked = sorted(self.etm.blocked_ids | set(blocked_ids))
@@ -381,7 +384,8 @@ class PersistentETMSystem:
             s = self._shift(actor, shift_id)
             if s["pending"]:
                 raise ValidationSecurityError("Confirm or cancel pending UPI payments first.")
-            summary = {"shift_id": shift_id, "cash_paise": s["cash"], "digital_paise": s["digital"],
+            summary = {"shift_id": shift_id, "who": s["who"], "cash_paise": s["cash"],
+                       "digital_paise": s["digital"],
                        "total_paise": s["cash"] + s["digital"]}
             self._put(f"closed:{shift_id}", summary)
             self.conn.execute("DELETE FROM state WHERE key='open_shift'")

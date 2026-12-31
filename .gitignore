@@ -1,8 +1,10 @@
-__pycache__/
-.pytest_cache/
-venv/
 .env
+keystore.enc
+keystore.enc.tmp
 *.db
 *.db-journal
-keystore.enc
-keystore.enc.temp
+*.wav
+pretrained_models/
+venv/
+__pycache__/
+.pytest_cache/
