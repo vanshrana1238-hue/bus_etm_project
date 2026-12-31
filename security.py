@@ -530,7 +530,7 @@ class ETMSecurityEngine:
                               payer_id: Optional[str], timestamp: int, synced: int,
                               payer_counter: Optional[int] = None) -> Dict[str, Any]:
         cur = self.conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")  # everything below succeeds together or not at all
+        cur.execute("SAVEPOINT rec")  # all or nothing, also inside a bigger transaction
         try:
             old = cur.execute("""SELECT seq, record_hash, etm_signature_json, record_type,
                 fare_paise, payment_mode, running_total_paise FROM ledger WHERE tx_id = ?""",
@@ -538,7 +538,7 @@ class ETMSecurityEngine:
             if old:
                 if (old[3], old[4], old[5]) != (record_type.value, fare_paise, payment_mode.value):
                     raise ReplayAttackError("Transaction ID reused with different details.")
-                cur.execute("COMMIT")
+                cur.execute("RELEASE rec")
                 return {"seq": old[0], "tx_id": tx_id, "record_hash": old[1],
                         "etm_signature": json.loads(old[2]), "running_total_paise": old[6]}
             if record_type != RecordType.SALE and cur.execute(
@@ -573,12 +573,13 @@ class ETMSecurityEngine:
                          json.dumps(signature), synced))
             if payer_counter is not None:
                 cur.execute("INSERT OR REPLACE INTO counters VALUES (?, ?)", (payer_id, payer_counter))
-            cur.execute("COMMIT")
+            cur.execute("RELEASE rec")
             return {"seq": seq, "tx_id": tx_id, "record_hash": record_hash,
                     "etm_signature": signature, "running_total_paise": total,
                     "signed_record": record_bytes.decode("utf-8")}
         except Exception:
-            cur.execute("ROLLBACK")
+            cur.execute("ROLLBACK TO rec")
+            cur.execute("RELEASE rec")
             raise
 
     def process_offline_digital_payment(self, req: TicketRequest,
